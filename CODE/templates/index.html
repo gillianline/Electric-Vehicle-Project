@@ -1,0 +1,743 @@
+<!-- index.html -->
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EV Route Planner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+      #map {
+        height: 75vh;
+        border-radius: 12px;
+        border: 1px solid #ccc;
+      }
+      .loading-spinner {
+        width: 24px;
+        height: 24px;
+        border: 4px solid #f3f3f3;
+        border-top: 4px solid #3498db;
+        border-radius: 50%;
+        animation: spin 2s linear infinite;
+      }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+      .battery {
+        position: relative;
+        width: 100px;
+        height: 40px;
+        background-color: #ddd;
+        border-radius: 8px;
+        display: flex;
+        align-items: left;
+        justify-content: left;
+        margin: 10px auto;
+      }
+      .battery::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 100%;
+        width: 10px;
+        height: 20px;
+        background-color: #ddd;
+        border-radius: 2px;
+        transform: translateY(-50%);
+      }
+      .battery-fill {
+        width: 0%;
+        height: 100%;
+        border-radius: 8px;
+        transition: width 0.5s ease, background-color 0.5s ease;
+      }
+      input[type="range"] {
+        width: 100%;
+        height: 10px;
+        -webkit-appearance: none;
+        border-radius: 5px;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 10px;
+        background: #ddd;
+        border-radius: 5px;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #4caf50;
+        cursor: pointer;
+      }
+      input[type="range"]:focus {
+        outline: none;
+      }
+    </style>
+  </head>
+  <body class="bg-gray-50 font-sans">
+    <div class="container mx-auto p-6">
+      <h1 class="text-4xl font-extrabold text-blue-700 text-center mb-8">
+        EVPath: Route Planning Application for EV Users
+      </h1>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Sidebar -->
+        <div class="bg-white p-6 rounded-xl shadow-lg space-y-6">
+          <div>
+            <label class="block text-lg font-medium text-gray-700"
+              >Route Type</label
+            >
+            <select
+              id="routeType"
+              class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+            >
+              <option value="fastest">Fastest</option>
+              <option value="efficient">Most Energy Efficient</option>
+              <option value="hybrid">
+                Hybrid of Energy Efficient and Fastest
+              </option>
+            </select>
+          </div>
+
+          <div id="manufacturerField">
+            <label class="block text-lg font-medium text-gray-700"
+              >EV Manufacturer</label
+            >
+            <select
+              id="evManufacturer"
+              class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+              onchange="checkCustomEVFields();"
+            >
+              <option value="" disabled selected>Select an option</option>
+              <option value="Audi">Audi</option>
+              <option value="BMW">BMW</option>
+              <option value="Chevrolet">Chevrolet</option>
+              <option value="Ford">Ford</option>
+              <option value="Hyundai">Hyundai</option>
+              <option value="Kia">Kia</option>
+              <option value="Mercedes-Benz">Mercedes-Benz</option>
+              <option value="Nissan">Nissan</option>
+              <!--             <option value="Rivian">Rivian</option>
+ -->
+              <option value="Tesla">Tesla</option>
+              <option value="Volkswagen">Volkswagen</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div id="customEVFields" class="hidden space-y-2">
+            <!-- <div>
+            <label class="block text-lg font-medium text-gray-700">Custom Manufacturer</label>
+            <input id="customManufacturer" type="text" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600" placeholder="Enter manufacturer">
+          </div>
+          <div>
+            <label class="block text-lg font-medium text-gray-700">Custom Model</label>
+            <input id="customModel" type="text" class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600" placeholder="Enter model">
+          </div> -->
+            <div>
+              <label class="block text-lg font-medium text-gray-700"
+                >Efficiency (km/kWh)</label
+              >
+              <input
+                id="efficiency"
+                type="number"
+                class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+                placeholder="Enter efficiency if vehicle options unavailable"
+              />
+            </div>
+            <div>
+              <label class="block text-lg font-medium text-gray-700"
+                >Battery Capacity (kWh)</label
+              >
+              <input
+                id="batteryCapacity"
+                type="number"
+                class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+                placeholder="Enter battery capacity if vehicle options unavailable"
+              />
+            </div>
+          </div>
+
+          <div id="modelField">
+            <label class="block text-lg font-medium text-gray-700"
+              >EV Model</label
+            >
+            <select
+              id="evModel"
+              class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+              onchange="checkCustomEVFields()"
+            >
+              <option value="" disabled selected>Select an option</option>
+            </select>
+          </div>
+
+          <div id="yearField">
+            <label class="block text-lg font-medium text-gray-700"
+              >Model Year</label
+            >
+            <select
+              id="evYear"
+              class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+              onchange="checkCustomEVFields()"
+            >
+              <option value="" disabled selected>Select an option</option>
+              <option value="2025">2025</option>
+              <option value="2024">2024</option>
+              <option value="2023">2023</option>
+              <!--             <option value="2022">2022</option>
+            <option value="2021">2021</option>
+            <option value="2020">2020</option> -->
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-lg font-medium text-gray-700"
+              >Starting Location</label
+            >
+            <input
+              id="start"
+              type="text"
+              class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+              placeholder="Enter starting address"
+            />
+          </div>
+
+          <div>
+            <label class="block text-lg font-medium text-gray-700"
+              >Destination</label
+            >
+            <input
+              id="end"
+              type="text"
+              class="w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-600"
+              placeholder="Enter destination address"
+            />
+          </div>
+
+          <div>
+            <label class="block text-lg font-medium text-gray-700"
+              >Battery Percentage</label
+            >
+            <div class="flex items-center justify-center space-x-4">
+              <div class="battery">
+                <div id="batteryFill" class="battery-fill"></div>
+              </div>
+              <input
+                id="batteryPercentage"
+                type="range"
+                min="0"
+                max="100"
+                value="100"
+                class="w-full"
+                oninput="updateBattery()"
+              />
+            </div>
+            <p id="batteryValue" class="text-center mt-2 text-xl font-bold">
+              100%
+            </p>
+          </div>
+
+          <button
+            onclick="findRoute()"
+            class="w-full py-3 bg-blue-600 text-white rounded-lg shadow-md hover:bg-blue-700 transition-all"
+          >
+            Find Route
+          </button>
+        </div>
+
+        <!-- Map and Trip Info -->
+        <div class="col-span-2 space-y-6">
+          <div id="map" class="rounded-xl shadow-xl"></div>
+
+          <div class="bg-white p-6 rounded-xl shadow-lg">
+            <h2 class="text-2xl font-semibold text-blue-600 mb-4">
+              Trip Information
+            </h2>
+            <div id="loading" class="flex justify-center mb-4 hidden">
+              <div class="loading-spinner"></div>
+            </div>
+            <!-- Grid for Two-Column Layout -->
+            <div
+              id="trip-info"
+              class="grid grid-cols-2 gap-6 text-lg text-gray-700 hidden"
+            >
+              <!-- Left Column -->
+              <div>
+                <p id="distance">Distance: -- miles</p>
+                <p id="time">Estimated Time: -- min</p>
+                <p id="number_of_stops">Number of Stops: --</p>
+                <p id="remainingBattery">Remaining Battery: --%</p>
+              </div>
+
+              <!-- Right Column -->
+              <div>
+                <p id="timeWithCharge">Estimated Time with Charging: -- min</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+      const greenFlagIcon = new L.icon({
+        iconUrl: "/static/icons/green-flag.png",
+        iconSize: [32, 32],
+        iconAnchor: [16, 32],
+        popupAnchor: [0, -32],
+      });
+
+      const checkeredFlagIcon = new L.icon({
+        iconUrl: "/static/icons/checkered-flag-use.png",
+        iconSize: [32, 32],
+        iconAnchor: [16, 32],
+        popupAnchor: [0, -32],
+      });
+
+      const chargerIcon = new L.icon({
+        iconUrl: "/static/icons/charger-icon.png",
+        iconSize: [32, 32],
+        iconAnchor: [16, 32],
+        popupAnchor: [0, -32],
+      });
+
+      const map = L.map("map").setView([32.1656, -82.9001], 7);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+      }).addTo(map);
+
+      function updateBattery() {
+        const batteryPercentage =
+          document.getElementById("batteryPercentage").value;
+        document.getElementById("batteryValue").textContent =
+          batteryPercentage + "%";
+        const batteryFill = document.getElementById("batteryFill");
+        batteryFill.style.width = batteryPercentage + "%";
+
+        if (batteryPercentage <= 20) batteryFill.style.backgroundColor = "red";
+        else if (batteryPercentage <= 50)
+          batteryFill.style.backgroundColor = "yellow";
+        else batteryFill.style.backgroundColor = "green";
+      }
+
+      function checkCustomEVFields() {
+        const manufacturer = document.getElementById("evManufacturer").value;
+        const model = document.getElementById("evModel").value;
+        const year = document.getElementById("evYear").value;
+
+        if (manufacturer === "Other" || model === "Other" || year === "Other") {
+          document.getElementById("customEVFields").classList.remove("hidden");
+        } else {
+          document.getElementById("customEVFields").classList.add("hidden");
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", function () {
+        const manufacturerSelect = document.getElementById("evManufacturer");
+        const modelSelect = document.getElementById("evModel");
+        const yearSelect = document.getElementById("evYear");
+
+        const manufacturerField = document.getElementById("manufacturerField");
+        const modelField = document.getElementById("modelField");
+        const yearField = document.getElementById("yearField");
+
+        const models = {
+          Audi: [
+            "e-tron GT/RS e-tron GT",
+            // "e-tron quattro/S",
+            // "e-tron Sportback/S Sportback",
+            "Q4 40 e-tron",
+            "Q4 45 e-tron",
+            // "Q4 50 e-tron quattro",
+            "Q4 55 e-tron quattro",
+            "Q4 e-tron",
+            "Q4 e-tron quattro",
+            "Q4 e-tron Sportback",
+            "Q5 Plug-In Hybrid quattro",
+            "Q5 TFSI e",
+            "Q8 e-tron quattro",
+            "Q8 Sportback e-tron quattro",
+            "Q8 Sportback e-tron ultra quattro",
+            "Other",
+          ],
+          BMW: [
+            "330e Sedan",
+            "330e xDrive",
+            "530e Sedan",
+            "530e xDrive Sedan",
+            // "i4 eDrive35 Gran Coupe",
+            // "i4 eDrive35/40 Gran Coupe",
+            // "i4 eDrive40 Gran Coupe",
+            // "i4 M50 Gran Coupe",
+            // "i4 xDrive40 Gran Coupe",
+            // "i5 eDrive40 Sedan",
+            // "i5 M60 xDrive Sedan",
+            // "i5 xDrive40 Sedan",
+            // "i7 eDrive50 Sedan",
+            // "i7 M70 xDrive Sedan",
+            // "i7 xDrive60 Sedan",
+            "iX M60",
+            "iX xDrive40",
+            "iX xDrive50",
+            "X5 xDrive45e",
+            "XM",
+            "Other",
+          ],
+          Chevrolet: [
+            "Blazer EV AWD",
+            "Blazer EV RWD",
+            "Bolt EV",
+            "Bolt EUV",
+            "Equinox EV AWD",
+            "Equinox EV FWD",
+            "Silverado EV",
+            "Other",
+          ],
+          Ford: [
+            "Escape FWD PHEV",
+            "Mustang Mach-E AWD",
+            // "Mustang Mach-E AWD CAL RT 1/EXT",
+            "Mustang Mach-E AWD Extended",
+            // "Mustang Mach-E GT",
+            // "Mustang Mach-E GT/Rally",
+            // "Mustang Mach-E RWD",
+            "Mustang Mach-E RWD Extended",
+            // "F-150 Lightning 4WD Pro/ER1/Platinum",
+            "F-150 Lightning 4WD",
+            // "F-150 Lightning 4WD Plat/Ext. Range",
+            "F-150 Lightning 4WD SR",
+            // "E-Transit Cargo Van",
+            // "E-Transit Cutaway",
+            "Other",
+          ],
+          Hyundai: [
+            // "Ioniq 5 AWD",
+            "Ioniq 5 Long range AWD",
+            "Ioniq 5 Long range RWD",
+            "Ioniq 5 N",
+            "Ioniq 5 RWD",
+            "Ioniq 5 Standard Range",
+            "Ioniq 5 Standard range RWD",
+            // "Ioniq 6 AWD",
+            // "Ioniq 6 RWD",
+            "Ioniq 6 Standard range RWD",
+            "Ioniq 6 Standard Range",
+            "Kona Electric",
+            "Kona Electric Standard Range",
+            "Sante Fe Plug-in Hybrid",
+            "Tucson Plug-in Hubrid",
+            "Other",
+          ],
+          Kia: [
+            "EV6 AWD GT",
+            // "EV6 Long Range AWD",
+            "EV6 Long Range RWD",
+            "EV6 Standard Range RWD",
+            // "EV6 Standard/Long Range RWD",
+            // "EV9 Long Range AWD",
+            "EV9 Long Range RWD",
+            "EV9 Standard Range RWD",
+            "Niro Electric",
+            "Niro Plug-in Hybrid",
+            "Sorento Plug-in Hubrid",
+            "Sportage Plug-in Hybrid",
+            "Other",
+          ],
+          "Mercedes-Benz": [
+            "AMG EQE 4MATIC+",
+            "AMG EQE 4MATIC+ (SUV)",
+            "AMG EQS 4MATIC+",
+            "EQB 250+",
+            "EQB 300 4MATIC",
+            "EQB 350 4MATIC",
+            "EQE 350 4MATIC",
+            "EQE 350 4MATIC (SUV)",
+            "EQE 350+",
+            "EQE 350+ (SUV)",
+            "EQE 500 4MATIC",
+            "EQE 500 4MATIC (SUV)",
+            "EQS 450 4MATIC",
+            "EQS 450 4MATIC (SUV)",
+            "EQS 450/580 4MATIC (SUV)",
+            "EQS 450+",
+            "EQS 450+ (SUV)",
+            "EQS 580 4MATIC",
+            "EQS 580 4MATIC (SUV)",
+            "EQS 680 4MATIC Maybach (SUV)",
+            "G 580 with EQ Technology",
+            "GLC 350 e 4MATRIC with EQ Hybrid Technology",
+            "GLE 450 e 4MATIC",
+            "S 580 e 4MATIC",
+            "Other",
+          ],
+          Nissan: [
+            "ARIYA e-4ORCE 63kWh",
+            "ARIYA ENG+/EVO+/PLAT+ e-4ORCE 87kWh",
+            "ARIYA ENGAGE e-4ORCE 63kWh",
+            "ARIYA ENGAGE FWD 63kWh",
+            "ARIYA ENGAGE+/EVOLVE+ e-4ORCE 87kWh",
+            // "ARIYA ENGAGE+/EVOLVE+/PLATINUM+ e-4ORCE 87kWh",
+            "ARIYA EVOLVE+ FWD 87kWh",
+            // "ARIYA EVOLVE+/EMPOWER+/VENTURE+ FWD 87kWh",
+            "ARIYA FWD 63kWh",
+            // "ARIYA PLATINUM+ e-4ORCE 87kWh",
+            "LEAF",
+            "LEAF SV",
+            "Other",
+          ],
+          // "Rivian": [
+          //   "R1S",
+          //   "R1S All-Terrain Quad Large (20in)",
+          //   "R1S Dual",
+          //   "R1S Dual Large",
+          //   "R1S Dual Max",
+          //   "R1S Dual Motor",
+          //   "R1S Dual Standard",
+          //   "R1S Quad Large",
+          //   "R1S Tri Max",
+          //   "R1T",
+          //   "R1T Dual",
+          //   "R1T Dual Large",
+          //   "R1T Dual Max",
+          //   "R1T Dual Motor",
+          //   "R1T Dual Standard",
+          //   "R1T Quad Large",
+          //   "R1T Tri Max",
+          //   "Other"
+          // ],
+          Tesla: [
+            // "Cybertruck",
+            // "Model 3 AWD",
+            // "Model 3 Long Range AWD",
+            "Model 3 Long Range AWD-E",
+            "Model 3 RWD",
+            "Model S ",
+            // "Model S Plaid",
+            // "Model X",
+            // "Model Y AWD",
+            "Model Y Long Range AWD-I",
+            // "Model Y Performance/Long Range AWD",
+            // "Model Y RWD",
+            "Other",
+          ],
+          Volkswagen: [
+            "ID.4 AWD Pro/Pro S",
+            "ID. Buzz",
+            "ID. Buzz 4Motion",
+            // "ID.4 S/Pro/Pro S",
+            "Other",
+          ],
+        };
+
+        function populateModelDropdown() {
+          const selectedManufacturer = manufacturerSelect.value.trim();
+          console.log("Selected manufacturer:", selectedManufacturer);
+
+          // Clear model options
+          modelSelect.innerHTML = "";
+
+          const defaultOption = document.createElement("option");
+          defaultOption.textContent = "Select Model";
+          defaultOption.value = "";
+          defaultOption.disabled = true;
+          defaultOption.selected = true;
+          modelSelect.appendChild(defaultOption);
+
+          if (models[selectedManufacturer]) {
+            models[selectedManufacturer].forEach((model) => {
+              const option = document.createElement("option");
+              option.value = model;
+              option.textContent = model;
+              modelSelect.appendChild(option);
+            });
+          } else {
+            console.log("No models found for:", selectedManufacturer);
+          }
+        }
+
+        function toggleFieldVisibility() {
+          const manufacturer = manufacturerSelect.value;
+          const model = modelSelect.value;
+          const year = yearSelect.value;
+
+          manufacturerField.style.display = "block";
+          modelField.style.display = "block";
+          yearField.style.display = "block";
+
+          if (manufacturer === "Other") {
+            modelField.style.display = "none";
+            yearField.style.display = "none";
+          } else if (model === "Other") {
+            manufacturerField.style.display = "none";
+            yearField.style.display = "none";
+          } else if (year === "Other") {
+            manufacturerField.style.display = "none";
+            modelField.style.display = "none";
+          }
+
+          // Show customEVFields if any are 'Other'
+          if (
+            manufacturer === "Other" ||
+            model === "Other" ||
+            year === "Other"
+          ) {
+            customEVFields.style.display = "block";
+          } else {
+            customEVFields.style.display = "none";
+          }
+        }
+
+        manufacturerSelect.addEventListener("change", () => {
+          populateModelDropdown();
+          toggleFieldVisibility();
+        });
+
+        modelSelect.addEventListener("change", toggleFieldVisibility);
+        yearSelect.addEventListener("change", toggleFieldVisibility);
+      });
+
+      let routeLayer = null; // Store the route polyline
+      let startMarker = null;
+      let endMarker = null;
+      let chargingMarkers = []; // Declare an empty array for charging markers
+
+      function findRoute() {
+        const loading = document.getElementById("loading");
+        loading.classList.remove("hidden");
+
+        const originalBatteryPercent = parseInt(
+          document.getElementById("batteryPercentage").value
+        );
+
+        fetch("/plan_route", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({
+            start_location: document.getElementById("start").value,
+            end_location: document.getElementById("end").value,
+            route_type: document.getElementById("routeType").value,
+            battery_capacity:
+              document.getElementById("batteryCapacity").value || 60,
+            efficiency: document.getElementById("efficiency").value || 5,
+            manufacturer: document.getElementById("evManufacturer").value,
+            model: document.getElementById("evModel").value,
+            year: document.getElementById("evYear").value,
+            soc: (originalBatteryPercent / 100.0).toFixed(2), // use saved value
+          }),
+        })
+          .then((response) => response.json())
+          .then((data) => {
+            loading.classList.add("hidden");
+
+            if (data.error) {
+              alert(data.error);
+              return;
+            }
+
+            document.getElementById("trip-info").classList.remove("hidden");
+            document.getElementById("distance").textContent =
+              "Distance: " + data.summary.distance_miles + " miles";
+            document.getElementById("time").textContent =
+              "Estimated Time: " + data.summary.time_minutes + " min";
+            document.getElementById("number_of_stops").textContent =
+              "Number of Stops: " + data.summary.charging_stops;
+            document.getElementById("remainingBattery").textContent =
+              "Remaining Battery: " +
+              data.summary.battery_remaining_percent +
+              "%";
+            document.getElementById("timeWithCharge").textContent =
+              "Estimated Time with Charging: " +
+              data.summary.total_time_incl_charging_minutes +
+              " min";
+
+            // update slider visually to show remaining battery
+            const batterySlider = document.getElementById("batteryPercentage");
+            const batteryFill = document.getElementById("batteryFill");
+            const batteryValue = document.getElementById("batteryValue");
+
+            const remaining = data.summary.battery_remaining_percent;
+            batterySlider.value = remaining;
+            batteryValue.textContent = `${remaining}%`;
+            batteryFill.style.width = `${remaining}%`;
+            batteryFill.style.backgroundColor =
+              remaining <= 20 ? "red" : remaining <= 50 ? "yellow" : "green";
+
+            const coordinates = data.route.map((node) => [node[0], node[1]]);
+
+            // Remove previous route and markers if they exist
+            if (routeLayer) map.removeLayer(routeLayer);
+            if (startMarker) map.removeLayer(startMarker);
+            if (endMarker) map.removeLayer(endMarker);
+            chargingMarkers.forEach((marker) => map.removeLayer(marker)); // Remove old charging markers
+
+            // Add the new route
+            routeLayer = L.polyline(coordinates, { color: "blue" }).addTo(map);
+            map.fitBounds(coordinates);
+
+            // Add start and end markers
+            startMarker = L.marker(coordinates[0], { icon: greenFlagIcon })
+              .addTo(map)
+              .bindPopup("Start");
+            endMarker = L.marker(coordinates[coordinates.length - 1], {
+              icon: checkeredFlagIcon,
+            })
+              .addTo(map)
+              .bindPopup("End");
+            chargingMarkers = []; // Reset array before adding new markers
+
+            if (
+              Array.isArray(data.charging_stations) &&
+              data.charging_stations.length > 0
+            ) {
+              chargingMarkers = data.charging_stations.map((station) =>
+                L.marker(station, { icon: chargerIcon })
+                  .addTo(map)
+                  .bindPopup("Charging Station")
+              );
+            }
+          })
+          .catch((error) => {
+            loading.classList.add("hidden");
+            alert("Error: " + error);
+          });
+      }
+
+      // function sendSelectionToServer() {
+      //   const model = document.getElementById("evModel").value;
+      //   const manufacturer = document.getElementById("evManufacturer").value;
+      //   const year = document.getElementById("evYear").value;
+
+      //   fetch('/store_selection', {
+      //     method: 'POST',
+      //     headers: {
+      //       'Content-Type': 'application/json'
+      //     },
+      //     body: JSON.stringify({
+      //       model: model,
+      //       manufacturer: manufacturer,
+      //       year: year
+      //     })
+      //   })
+      //   .then(response => response.json())
+      //   .then(data => {
+      //     console.log("Server received selection:", data);
+      //   });
+      // }
+    </script>
+  </body>
+</html>

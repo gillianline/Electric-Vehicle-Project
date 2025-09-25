@@ -1,0 +1,9 @@
+pandas
+numpy
+scipy
+flask
+requests
+geopy
+folium
+networkx
+urllib3
